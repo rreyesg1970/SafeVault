@@ -1,0 +1,775 @@
+﻿using System;
+using SafeVault.Services;
+using SafeVault.Models;
+
+namespace SafeVault
+{
+    class Program
+    {
+        private static readonly InputValidator validator = new();
+        private static DatabaseManager? databaseManager;
+        private static AuthenticationService? authenticationService;
+        private static AuthorizationService? authorizationService;
+        private static bool isAuthenticated = false;
+
+        static void Main(string[] args)
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            
+            // Inicializar servicios de base de datos
+            try
+            {
+                databaseManager = new DatabaseManager("Data Source=SAFEVAULT;Initial Catalog=SafeVault;Integrated Security=True;");
+                authenticationService = new AuthenticationService(databaseManager);
+                authorizationService = new AuthorizationService(authenticationService);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"âš ï¸  No se pudo conectar a la base de datos: {ex.Message}");
+                Console.WriteLine("Se ejecutarÃ¡ en modo demostraciÃ³n...\n");
+            }
+            
+            while (true)
+            {
+                MostrarMenu();
+                string? opcion = Console.ReadLine();
+
+                switch (opcion)
+                {
+                    case "1":
+                        if (isAuthenticated)
+                            ProbarValidacionUsuario();
+                        else
+                            MostrarSinAutenticacion();
+                        break;
+                    case "2":
+                        if (isAuthenticated)
+                            ProbarValidacionEmail();
+                        else
+                            MostrarSinAutenticacion();
+                        break;
+                    case "3":
+                        if (isAuthenticated)
+                            ProbarValidacionContrasena();
+                        else
+                            MostrarSinAutenticacion();
+                        break;
+                    case "4":
+                        if (isAuthenticated)
+                            ProbarDeteccionSQLInjection();
+                        else
+                            MostrarSinAutenticacion();
+                        break;
+                    case "5":
+                        if (isAuthenticated)
+                            ProbarDeteccionXSS();
+                        else
+                            MostrarSinAutenticacion();
+                        break;
+                    case "6":
+                        if (isAuthenticated)
+                            ProbarSanitizacion();
+                        else
+                            MostrarSinAutenticacion();
+                        break;
+                    case "7":
+                        ProbarAutenticacion();
+                        break;
+                    case "8":
+                        if (isAuthenticated)
+                            MostrarPermisos();
+                        else
+                            MostrarSinAutenticacion();
+                        break;
+                    case "9":
+                        if (isAuthenticated)
+                            MostrarAccesoFeatures();
+                        else
+                            MostrarSinAutenticacion();
+                        break;
+                    case "10":
+                        RegistrarNuevoUsuario();
+                        break;
+                    case "11":
+                        ProbarLogout();
+                        break;
+                    case "12":
+                        Console.WriteLine("\nâœ¨ Â¡Hasta luego! Seguridad primero.\n");
+                        databaseManager?.Dispose();
+                        return;
+                    default:
+                        Console.WriteLine("\nâŒ OpciÃ³n no vÃ¡lida. Intenta de nuevo.\n");
+                        break;
+                }
+            }
+        }
+
+        static void MostrarMenu()
+        {
+            try
+            {
+                Console.Clear();
+            }
+            catch
+            {
+                // En algunos entornos no interactivos, Clear puede fallar
+                Console.WriteLine("\n" + new string('=', 62));
+            }
+            string userInfo = isAuthenticated && authenticationService?.GetCurrentUser() != null
+                ? $" [{authenticationService.GetCurrentUser()?.Username} - {authenticationService.GetCurrentUser()?.Role}]"
+                : " [No autenticado]";
+            
+            Console.WriteLine(@"
+â•”â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•—
+â•‘                    ðŸ”’ SafeVault Security Demo                  â•‘
+â•‘              Prueba las Funciones de Seguridad                  â•‘
+â•‘" + userInfo.PadRight(62) + @"â•‘
+â•šâ•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+
+VALIDACIÃ“N Y DETECCIÃ“N (requiere autenticaciÃ³n):
+1. âœ“ Validar Usuario
+2. âœ“ Validar Email
+3. âœ“ Validar ContraseÃ±a
+4. ðŸš¨ Detectar SQL Injection
+5. ðŸš¨ Detectar XSS
+6. ðŸ§¹ Sanitizar Entrada
+
+AUTENTICACIÃ“N Y AUTORIZACIÃ“N:
+7. ðŸ”‘ Login / AutenticaciÃ³n
+8. ðŸ‘¤ Ver Permisos (requiere autenticaciÃ³n)
+9. ðŸ›¡ï¸  Ver Acceso a Features (requiere autenticaciÃ³n)
+10. âœï¸  Registrar Nuevo Usuario
+11. ðŸšª Logout
+
+12. Salir
+
+Selecciona una opciÃ³n (1-12): ");
+        }
+
+        static void MostrarSinAutenticacion()
+        {
+            try
+            {
+                Console.Clear();
+            }
+            catch { }
+            Console.WriteLine("\nðŸ” ACCESO DENEGADO");
+            Console.WriteLine("Esta opciÃ³n requiere autenticaciÃ³n. Por favor, inicia sesiÃ³n primero.");
+            Console.WriteLine("\nÂ¿Deseas ir al login? (OpciÃ³n 7 en el menÃº principal)\n");
+            EsperaParaContinuar();
+        }
+
+        static void ProbarAutenticacion()
+        {
+            try
+            {
+                Console.Clear();
+            }
+            catch { }
+            Console.WriteLine("\nðŸ”‘ AUTENTICACIÃ“N DE USUARIO\n");
+            
+            if (isAuthenticated)
+            {
+                var currentUser = authenticationService?.GetCurrentUser();
+                Console.WriteLine($"âœ… Ya estÃ¡s autenticado como: {currentUser?.Username} ({currentUser?.Role})");
+            }
+            else
+            {
+                Console.WriteLine("Ingresa tu nombre de usuario:");
+                string? username = Console.ReadLine();
+                
+                Console.WriteLine("Ingresa tu contraseÃ±a:");
+                string? password = Console.ReadLine();
+                
+                if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+                {
+                    Console.WriteLine("\nâŒ Nombre de usuario o contraseÃ±a vacÃ­os");
+                }
+                else
+                {
+                    if (authenticationService != null)
+                    {
+                        bool resultado = authenticationService.AuthenticateUser(username, password);
+                        if (resultado)
+                        {
+                            isAuthenticated = true;
+                            var user = authenticationService.GetCurrentUser();
+                            Console.WriteLine($"\nâœ… Bienvenido {user?.Username}!");
+                            Console.WriteLine($"   Rol: {user?.Role}");
+                            Console.WriteLine($"   Email: {user?.Email}");
+                        }
+                        else
+                        {
+                            // Intentar autenticar con usuarios de demo
+                            var demoUser = DatabaseManager.GetDemoUser(username);
+                            if (demoUser != null)
+                            {
+                                // Verificar contraseÃ±a contra el hash almacenado
+                                byte[] saltBytes = Convert.FromBase64String(demoUser.PasswordSalt ?? "");
+                                string inputHash = DatabaseManager.HashPassword(password, saltBytes);
+                                
+                                if (inputHash == demoUser.PasswordHash)
+                                {
+                                    isAuthenticated = true;
+                                    Console.WriteLine($"\nâœ… Bienvenido {demoUser.Username}!");
+                                    Console.WriteLine($"   Rol: {demoUser.Role}");
+                                    Console.WriteLine($"   Email: {demoUser.Email}");
+                                    Console.WriteLine("   ðŸ“‹ Modo demostraciÃ³n (datos de demo_users.json)");
+                                }
+                                else
+                                {
+                                    Console.WriteLine("\nâŒ Credenciales invÃ¡lidas. Intenta de nuevo.");
+                                }
+                            }
+                            else
+                            {
+                                Console.WriteLine("\nâŒ Credenciales invÃ¡lidas. Intenta de nuevo.");
+                            }
+                        }
+                    }
+                    else
+                    {
+                        Console.WriteLine("\nâš ï¸  Base de datos no disponible. Intenta con usuarios de demostraciÃ³n...");
+                        
+                        // Intentar autenticar con usuarios de demo
+                        var demoUser = DatabaseManager.GetDemoUser(username);
+                        if (demoUser != null)
+                        {
+                            // Verificar contraseÃ±a contra el hash almacenado
+                            byte[] saltBytes = Convert.FromBase64String(demoUser.PasswordSalt ?? "");
+                            string inputHash = DatabaseManager.HashPassword(password, saltBytes);
+                            
+                            if (inputHash == demoUser.PasswordHash)
+                            {
+                                isAuthenticated = true;
+                                Console.WriteLine($"\nâœ… DemostraciÃ³n: Usuario '{username}' autenticado exitosamente");
+                                Console.WriteLine($"   Email: {demoUser.Email}");
+                                Console.WriteLine($"   Rol: USER");
+                                Console.WriteLine("   ðŸ“‹ Datos cargados de demo_users.json");
+                            }
+                            else
+                            {
+                                Console.WriteLine("\nâŒ Credenciales invÃ¡lidas. Intenta de nuevo.");
+                            }
+                        }
+                        else
+                        {
+                            Console.WriteLine("\nâŒ Usuario no encontrado en demostraciÃ³n. Primero registra con opciÃ³n 10.");
+                        }
+                    }
+                }
+            }
+            
+            EsperaParaContinuar();
+        }
+
+        static void ProbarLogout()
+        {
+            try
+            {
+                Console.Clear();
+            }
+            catch { }
+            Console.WriteLine("\nðŸšª LOGOUT\n");
+            
+            if (isAuthenticated)
+            {
+                var username = authenticationService?.GetCurrentUser()?.Username;
+                authenticationService?.Logout();
+                isAuthenticated = false;
+                Console.WriteLine($"âœ… Has cerrado sesiÃ³n. Â¡Hasta pronto {username}!");
+            }
+            else
+            {
+                Console.WriteLine("âŒ No hay sesiÃ³n activa para cerrar.");
+            }
+            
+            EsperaParaContinuar();
+        }
+
+        static void RegistrarNuevoUsuario()
+        {
+            try
+            {
+                Console.Clear();
+            }
+            catch { }
+            Console.WriteLine("\nâœï¸  REGISTRO DE NUEVO USUARIO\n");
+            
+            Console.WriteLine("Ingresa un nombre de usuario (3-20 caracteres alfanumÃ©ricos):");
+            string? username = Console.ReadLine();
+            
+            Console.WriteLine("Ingresa tu email:");
+            string? email = Console.ReadLine();
+            
+            Console.WriteLine("Ingresa una contraseÃ±a (mÃ­nimo 8 caracteres, mayÃºscula, minÃºscula, nÃºmero, sÃ­mbolo):");
+            string? password = Console.ReadLine();
+            
+            Console.WriteLine("Confirma la contraseÃ±a:");
+            string? confirmPassword = Console.ReadLine();
+            
+            // Validaciones
+            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(email) || 
+                string.IsNullOrWhiteSpace(password) || string.IsNullOrWhiteSpace(confirmPassword))
+            {
+                Console.WriteLine("\nâŒ Error: Todos los campos son obligatorios");
+                EsperaParaContinuar();
+                return;
+            }
+            
+            if (password != confirmPassword)
+            {
+                Console.WriteLine("\nâŒ Error: Las contraseÃ±as no coinciden");
+                EsperaParaContinuar();
+                return;
+            }
+            
+            try
+            {
+                // Validar entrada
+                InputValidator.ValidateUsername(username);
+                InputValidator.ValidateEmail(email);
+                InputValidator.ValidatePassword(password);
+                
+                // Detectar ataques
+                if (InputValidator.DetectSQLInjectionAttempt(username) || 
+                    InputValidator.DetectSQLInjectionAttempt(email))
+                {
+                    Console.WriteLine("\nâŒ Error: Entrada contiene patrones de SQL Injection");
+                    EsperaParaContinuar();
+                    return;
+                }
+                
+                if (InputValidator.DetectXSSAttempt(username) || 
+                    InputValidator.DetectXSSAttempt(email))
+                {
+                    Console.WriteLine("\nâŒ Error: Entrada contiene patrones de XSS");
+                    EsperaParaContinuar();
+                    return;
+                }
+                
+                if (databaseManager != null)
+                {
+                    // Generar salt
+                    string salt = DatabaseManager.GenerateSalt();
+                    byte[] saltBytes = Convert.FromBase64String(salt);
+                    
+                    // Hashear contraseÃ±a
+                    string passwordHash = DatabaseManager.HashPassword(password, saltBytes);
+                    
+                    // Registrar usuario
+                    try
+                    {
+                        int userId = databaseManager.RegisterUser(username, email, passwordHash, salt);
+                        
+                        if (userId > 0)
+                        {
+                            Console.WriteLine("\nâœ… Â¡Usuario registrado exitosamente!");
+                            Console.WriteLine($"   ID: {userId}");
+                            Console.WriteLine($"   Usuario: {username}");
+                            Console.WriteLine($"   Email: {email}");
+                            Console.WriteLine("\nðŸ” InformaciÃ³n de seguridad:");
+                            Console.WriteLine("   â€¢ ContraseÃ±a hasheada con PBKDF2 SHA256");
+                            Console.WriteLine("   â€¢ Salt criptogrÃ¡fico generado automÃ¡ticamente");
+                            Console.WriteLine("   â€¢ 10,000 iteraciones para mayor seguridad");
+                            Console.WriteLine("\nðŸ‘¤ Rol asignado: USER (por defecto)");
+                        }
+                        else
+                        {
+                            Console.WriteLine("\nâŒ Error al registrar el usuario (posiblemente usuario duplicado)");
+                        }
+                    }
+                    catch (InvalidOperationException ex) when (ex.Message.Contains("usuario o email"))
+                    {
+                        Console.WriteLine("\nâŒ Error: El usuario o email ya existe en el sistema");
+                    }
+                    catch (InvalidOperationException ex)
+                    {
+                        // Error de BD - mostrar modo demo
+                        MostrarRegistroDemo(username, email, password);
+                    }
+                    catch (Exception ex) when (ex.Message.Contains("conectar"))
+                    {
+                        // Error de conexiÃ³n a BD
+                        MostrarRegistroDemo(username, email, password);
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("\nâš ï¸  Base de datos no disponible. Modo demostraciÃ³n.");
+                    Console.WriteLine("\nâœ… Usuario de demostraciÃ³n registrado:");
+                    Console.WriteLine($"   Usuario: {username}");
+                    Console.WriteLine($"   Email: {email}");
+                    Console.WriteLine("   Rol: USER");
+                    
+                    // Mostrar cÃ³mo se hashea
+                    string demoSalt = DatabaseManager.GenerateSalt();
+                    byte[] demoSaltBytes = Convert.FromBase64String(demoSalt);
+                    string demoHash = DatabaseManager.HashPassword(password, demoSaltBytes);
+                    
+                    Console.WriteLine("\nðŸ” Datos almacenados en BD (simulado):");
+                    Console.WriteLine($"   Salt: {demoSalt}");
+                    Console.WriteLine($"   Hash: {demoHash}");
+                    Console.WriteLine("\n   âš ï¸  IMPORTANTE: Nunca se almacena la contraseÃ±a en texto plano");
+                }
+            }
+            catch (ArgumentException ex)
+            {
+                Console.WriteLine($"\nâŒ Error de validaciÃ³n: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                // Mostrar modo demo para cualquier error de BD
+                if (ex.Message.Contains("base de datos") || ex.Message.Contains("conectar") || ex.Message.Contains("Connection"))
+                {
+                    MostrarRegistroDemo(username ?? "", email ?? "", password ?? "");
+                }
+                else
+                {
+                    Console.WriteLine($"\nâŒ Error: {ex.Message}");
+                }
+            }
+            
+            EsperaParaContinuar();
+        }
+
+        static void MostrarPermisos()
+        {
+            try
+            {
+                Console.Clear();
+            }
+            catch { }
+            Console.WriteLine("\nðŸ‘¤ PERMISOS DEL USUARIO ACTUAL\n");
+            
+            // Verificar primero si estÃ¡ autenticado (incluyendo modo demo)
+            if (!isAuthenticated)
+            {
+                Console.WriteLine("âŒ No autenticado. Por favor, inicia sesiÃ³n primero.");
+                EsperaParaContinuar();
+                return;
+            }
+            
+            var currentUser = authenticationService?.GetCurrentUser();
+            if (currentUser == null)
+            {
+                // Autenticado vÃ­a demo_users.json, mostrar permisos de usuario por defecto
+                Console.WriteLine("Usuario: [Modo DemostraciÃ³n]");
+                Console.WriteLine("Rol: USER\n");
+                
+                Console.WriteLine("DescripciÃ³n: Rol de usuario estÃ¡ndar con permisos bÃ¡sicos\n");
+                Console.WriteLine("Permisos:");
+                Console.WriteLine("  âœ“ Validar entrada de usuario");
+                Console.WriteLine("  âœ“ Validar formato de email");
+                Console.WriteLine("  âœ“ Validar fortaleza de contraseÃ±a");
+                Console.WriteLine("  âœ“ Detectar SQL Injection");
+                Console.WriteLine("  âœ“ Detectar XSS");
+                Console.WriteLine("  âœ“ Ver permisos propios");
+            }
+            else
+            {
+                Console.WriteLine($"Usuario: {currentUser.Username}");
+                Console.WriteLine($"Rol: {currentUser.Role}\n");
+                
+                var roleInfo = authenticationService?.GetCurrentRoleInfo();
+                if (roleInfo != null)
+                {
+                    Console.WriteLine($"DescripciÃ³n: {roleInfo.Description}\n");
+                    Console.WriteLine("Permisos:");
+                    foreach (var permission in roleInfo.Permissions)
+                    {
+                        Console.WriteLine($"  âœ“ {permission}");
+                    }
+                }
+            }
+            
+            EsperaParaContinuar();
+        }
+
+        static void MostrarAccesoFeatures()
+        {
+            try
+            {
+                Console.Clear();
+            }
+            catch { }
+            Console.WriteLine("\nðŸ›¡ï¸  ACCESO A CARACTERÃSTICAS\n");
+            
+            // Verificar primero si estÃ¡ autenticado (incluyendo modo demo)
+            if (!isAuthenticated)
+            {
+                Console.WriteLine("âŒ No autenticado. Por favor, inicia sesiÃ³n primero.");
+                EsperaParaContinuar();
+                return;
+            }
+            
+            var currentUser = authenticationService?.GetCurrentUser();
+            if (currentUser == null)
+            {
+                // Autenticado vÃ­a demo_users.json, mostrar caracterÃ­sticas para usuario estÃ¡ndar
+                Console.WriteLine("Usuario: [Modo DemostraciÃ³n] (USER)\n");
+                
+                Console.WriteLine("CaracterÃ­sticas accesibles:");
+                Console.WriteLine("  âœ… Validador de Entrada");
+                Console.WriteLine("  âœ… Detector de SQL Injection");
+                Console.WriteLine("  âœ… Detector de XSS");
+                Console.WriteLine("  âœ… Sanitizador de Datos");
+                Console.WriteLine("  âœ… Ver Permisos Propios");
+                Console.WriteLine("  âŒ AuditorÃ­a del Sistema");
+                Console.WriteLine("  âŒ GestiÃ³n de Usuarios");
+                Console.WriteLine("  âŒ AdministraciÃ³n de Roles");
+            }
+            else
+            {
+                Console.WriteLine($"Usuario: {currentUser.Username} ({currentUser.Role})\n");
+                
+                var features = authorizationService?.GetAccessibleFeatures();
+                if (features != null && features.Count > 0)
+                {
+                    Console.WriteLine("CaracterÃ­sticas accesibles:");
+                    foreach (var feature in features)
+                    {
+                        string symbol = feature.Value ? "âœ…" : "âŒ";
+                        Console.WriteLine($"  {symbol} {feature.Key}");
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("Sin caracterÃ­sticas accesibles.");
+                }
+            }
+            
+            EsperaParaContinuar();
+        }
+
+        static void ProbarValidacionUsuario()
+        {
+            try { Console.Clear(); } catch { }
+            Console.WriteLine("\nðŸ“ VALIDACIÃ“N DE USUARIO\n");
+            Console.WriteLine("Ingresa un nombre de usuario (3-20 caracteres alfanumÃ©ricos):");
+            string? usuario = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(usuario))
+            {
+                Console.WriteLine("âŒ Error: Campo vacÃ­o\n");
+            }
+            else
+            {
+                try
+                {
+                    string resultado = InputValidator.ValidateUsername(usuario);
+                    Console.WriteLine($"\nâœ… Usuario vÃ¡lido: {resultado}");
+                }
+                catch (ArgumentException ex)
+                {
+                    Console.WriteLine($"\nâŒ Error: {ex.Message}");
+                }
+            }
+
+            EsperaParaContinuar();
+        }
+
+        static void ProbarValidacionEmail()
+        {
+            try { Console.Clear(); } catch { }
+            Console.WriteLine("\nðŸ“§ VALIDACIÃ“N DE EMAIL\n");
+            Console.WriteLine("Ingresa un email:");
+            string? email = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                Console.WriteLine("âŒ Error: Campo vacÃ­o\n");
+            }
+            else
+            {
+                try
+                {
+                    string resultado = InputValidator.ValidateEmail(email);
+                    Console.WriteLine($"\nâœ… Email vÃ¡lido: {resultado}");
+                }
+                catch (ArgumentException ex)
+                {
+                    Console.WriteLine($"\nâŒ Error: {ex.Message}");
+                }
+            }
+
+            EsperaParaContinuar();
+        }
+
+        static void ProbarValidacionContrasena()
+        {
+            try { Console.Clear(); } catch { }
+            Console.WriteLine("\nðŸ”‘ VALIDACIÃ“N DE CONTRASEÃ‘A\n");
+            Console.WriteLine("Requisitos:");
+            Console.WriteLine("  â€¢ MÃ­nimo 8 caracteres");
+            Console.WriteLine("  â€¢ Al menos una mayÃºscula");
+            Console.WriteLine("  â€¢ Al menos una minÃºscula");
+            Console.WriteLine("  â€¢ Al menos un nÃºmero");
+            Console.WriteLine("  â€¢ Al menos un carÃ¡cter especial (!@#$%^&*)");
+            Console.WriteLine("\nIngresa una contraseÃ±a:");
+            string? contrasena = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(contrasena))
+            {
+                Console.WriteLine("âŒ Error: Campo vacÃ­o\n");
+            }
+            else
+            {
+                try
+                {
+                    bool esValida = InputValidator.ValidatePassword(contrasena);
+                    Console.WriteLine($"\nâœ… ContraseÃ±a vÃ¡lida: {esValida}");
+                }
+                catch (ArgumentException ex)
+                {
+                    Console.WriteLine($"\nâŒ Error: {ex.Message}");
+                }
+            }
+
+            EsperaParaContinuar();
+        }
+
+        static void ProbarDeteccionSQLInjection()
+        {
+            try { Console.Clear(); } catch { }
+            Console.WriteLine("\nðŸš¨ DETECCIÃ“N DE SQL INJECTION\n");
+            Console.WriteLine("Prueba algunos ejemplos:");
+            Console.WriteLine("  â€¢ ' OR '1'='1");
+            Console.WriteLine("  â€¢ 1 UNION SELECT NULL --");
+            Console.WriteLine("  â€¢ '; DROP TABLE users --");
+            Console.WriteLine("\nIngresa texto a analizar:");
+            string? entrada = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(entrada))
+            {
+                Console.WriteLine("âŒ Error: Campo vacÃ­o\n");
+            }
+            else
+            {
+                bool detectado = InputValidator.DetectSQLInjectionAttempt(entrada);
+                if (detectado)
+                {
+                    Console.WriteLine($"\nâš ï¸  Â¡SQL INJECTION DETECTADO!");
+                    Console.WriteLine($"   Entrada: {entrada}");
+                }
+                else
+                {
+                    Console.WriteLine($"\nâœ… No se detectÃ³ SQL Injection");
+                    Console.WriteLine($"   Entrada: {entrada}");
+                }
+            }
+
+            EsperaParaContinuar();
+        }
+
+        static void ProbarDeteccionXSS()
+        {
+            try { Console.Clear(); } catch { }
+            Console.WriteLine("\nðŸš¨ DETECCIÃ“N DE XSS (Cross-Site Scripting)\n");
+            Console.WriteLine("Prueba algunos ejemplos:");
+            Console.WriteLine("  â€¢ <script>alert('XSS')</script>");
+            Console.WriteLine("  â€¢ javascript:alert('XSS')");
+            Console.WriteLine("  â€¢ <img src=x onerror=alert('XSS')>");
+            Console.WriteLine("\nIngresa texto a analizar:");
+            string? entrada = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(entrada))
+            {
+                Console.WriteLine("âŒ Error: Campo vacÃ­o\n");
+            }
+            else
+            {
+                bool detectado = InputValidator.DetectXSSAttempt(entrada);
+                if (detectado)
+                {
+                    Console.WriteLine($"\nâš ï¸  Â¡XSS DETECTADO!");
+                    Console.WriteLine($"   Entrada: {entrada}");
+                }
+                else
+                {
+                    Console.WriteLine($"\nâœ… No se detectÃ³ XSS");
+                    Console.WriteLine($"   Entrada: {entrada}");
+                }
+            }
+
+            EsperaParaContinuar();
+        }
+
+        static void ProbarSanitizacion()
+        {
+            try { Console.Clear(); } catch { }
+            Console.WriteLine("\nðŸ§¹ SANITIZACIÃ“N DE ENTRADA\n");
+            Console.WriteLine("Elige quÃ© sanitizar:");
+            Console.WriteLine("  1. Sanitizar para SQL");
+            Console.WriteLine("  2. Sanitizar para HTML");
+            Console.WriteLine("\nOpciÃ³n (1-2):");
+            string? opcion = Console.ReadLine();
+
+            Console.WriteLine("\nIngresa el texto a sanitizar:");
+            string? entrada = Console.ReadLine();
+
+            if (string.IsNullOrWhiteSpace(entrada))
+            {
+                Console.WriteLine("âŒ Error: Campo vacÃ­o\n");
+            }
+            else
+            {
+                if (opcion == "1")
+                {
+                    string resultado = InputValidator.SanitizeForSQL(entrada);
+                    Console.WriteLine($"\nâœ… Sanitizado para SQL:");
+                    Console.WriteLine($"   Original: {entrada}");
+                    Console.WriteLine($"   Resultado: {resultado}");
+                }
+                else if (opcion == "2")
+                {
+                    string resultado = InputValidator.SanitizeForHTML(entrada);
+                    Console.WriteLine($"\nâœ… Sanitizado para HTML:");
+                    Console.WriteLine($"   Original: {entrada}");
+                    Console.WriteLine($"   Resultado: {resultado}");
+                }
+                else
+                {
+                    Console.WriteLine("âŒ OpciÃ³n no vÃ¡lida\n");
+                }
+            }
+
+            EsperaParaContinuar();
+        }
+
+        static void MostrarRegistroDemo(string username, string email, string password)
+        {
+            // Mostrar cÃ³mo se hashea
+            string demoSalt = DatabaseManager.GenerateSalt();
+            byte[] demoSaltBytes = Convert.FromBase64String(demoSalt);
+            string demoHash = DatabaseManager.HashPassword(password, demoSaltBytes);
+            
+            Console.WriteLine("\nâš ï¸  Base de datos no disponible.");
+            Console.WriteLine("ðŸ“‹ Modo demostraciÃ³n activado.\n");
+            Console.WriteLine("âœ… Usuario de demostraciÃ³n registrado:");
+            Console.WriteLine($"   Usuario: {username}");
+            Console.WriteLine($"   Email: {email}");
+            Console.WriteLine("   Rol: USER");
+            
+            Console.WriteLine("\nðŸ” Datos que se almacenarÃ­an en BD:");
+            Console.WriteLine($"   Salt criptogrÃ¡fico: {demoSalt}");
+            Console.WriteLine($"   Hash PBKDF2: {demoHash}");
+            
+            // Guardar en archivo de demo para poder hacer login despuÃ©s
+            DatabaseManager.SaveDemoUser(username, email, demoHash, demoSalt);
+            
+            Console.WriteLine("\n   âœ… Datos guardados en demo_users.json");
+            Console.WriteLine("   â„¹ï¸  Puedes hacer login con estos datos usando opciÃ³n 7");
+            Console.WriteLine("   â„¹ï¸  La contraseÃ±a NUNCA se almacena en texto plano");
+            Console.WriteLine("   â„¹ï¸  El hash usa PBKDF2 SHA256 con 10,000 iteraciones");
+            Console.WriteLine("   â„¹ï¸  El salt es Ãºnico para cada usuario");
+        }
+
+        static void EsperaParaContinuar()
+        {
+            Console.WriteLine("\nPresiona Enter para continuar...");
+            Console.ReadLine();
+        }
+    }
+}
+

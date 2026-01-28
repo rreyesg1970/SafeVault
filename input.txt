@@ -1,0 +1,6 @@
+10
+testuser123
+testuser@example.com
+SecurePass123!
+SecurePass123!
+12

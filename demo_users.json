@@ -1,0 +1,38 @@
+[
+  {
+    "username": "Pepe",
+    "email": "pepe@mail.com",
+    "passwordHash": "YbsHXzZ6O0HRzYKhkRrarxpWSKY=",
+    "passwordSalt": "jvqbs0sd2G8yTLqE6tNruQ=="
+  },
+  {
+    "username": "Pepe",
+    "email": "pepe@mail.com",
+    "passwordHash": "4eSWYZSygT1oLtLX9qAk7F1ty3E=",
+    "passwordSalt": "TjB518dg9OEQnwL6tAQVGg=="
+  },
+  {
+    "username": "Pepe",
+    "email": "pepe@mail.com",
+    "passwordHash": "e7hM3PrkbMsVFDOUJxVS8AnOdYg=",
+    "passwordSalt": "w0mDUbr0v0n77kztciC5Iw=="
+  },
+  {
+    "username": "Pepe",
+    "email": "pepe@mail.com",
+    "passwordHash": "ZLo\u002Bpr6TG0f\u002BliOI0KTOY0ELiOw=",
+    "passwordSalt": "qFpMbN/7ou0kMEETcx7zJg=="
+  },
+  {
+    "username": "Pepe",
+    "email": "pepe@mail.com",
+    "passwordHash": "SDf4bmuNIdsyZ3TJH\u002BkeR/UkjKY=",
+    "passwordSalt": "No0wp67aizo/\u002BFscw/FDDQ=="
+  },
+  {
+    "username": "Pepe",
+    "email": "pepe@mail.com",
+    "passwordHash": "hE1lok3PT87PtmrQkukFIi3DnJ8=",
+    "passwordSalt": "o6XmTOHf0w7tsFGmNToBQg=="
+  }
+]
